@@ -132,7 +132,7 @@ label.ck input{accent-color:var(--accent);width:15px;height:15px;margin:0}
     <label class="fld"><span>VDOM (tom = uten multi-VDOM)</span><input type="text" id="g-vdom" placeholder="f.eks. kunde1" autocomplete="off"></label>
     <label class="ck"><input type="checkbox" id="g-backup" checked> Backup (revisjon) før endring</label>
     <label class="ck"><input type="checkbox" id="g-revert"> Auto-revert</label>
-    <label class="fld" style="min-width:110px"><span>Revert etter (sek)</span><input type="number" id="g-revert-t" value="600" min="60" max="21600"></label>
+    <label class="fld" id="g-revert-box" style="min-width:110px"><span>Revert etter (sek)</span><input type="number" id="g-revert-t" value="600" min="60" max="21600"></label>
   </div>
 </header>
 
@@ -190,7 +190,7 @@ label.ck input{accent-color:var(--accent);width:15px;height:15px;margin:0}
       <label class="ck"><input type="checkbox" id="v-nat"> NAT (overlappende nett)</label>
     </div>
     <div class="sub" id="v-tun-box" hidden>
-      <p class="hint">Tunnel-IP kreves for BGP og for SLA-ping i SD-WAN.</p>
+      <p class="hint">Tunnel-IP kreves for BGP og for SLA-ping i SD-WAN. Bruk de to brukbare adressene i samme /30.</p>
       <div class="grid">
         <label class="fld"><span>Lokal tunnel-IP</span><input type="text" id="v-tl" value="169.254.10.1"></label>
         <label class="fld"><span>Ekstern tunnel-IP</span><input type="text" id="v-tr" value="169.254.10.2"></label>
@@ -202,12 +202,15 @@ label.ck input{accent-color:var(--accent);width:15px;height:15px;margin:0}
         <label class="fld"><span>Medlem-ID (1–512)</span><input type="number" id="v-mid" value="10" min="1" max="512"></label>
         <label class="fld"><span>SLA-ping mål (tom = ingen)</span><input type="text" id="v-hc" value="10.20.0.1"></label>
       </div>
+      <label class="ck"><input type="checkbox" id="v-zonenew" checked> Sonen er ny (slettes ved angre)</label>
     </div>
     <div class="sub" id="v-bgp-box" hidden>
       <div class="grid">
         <label class="fld"><span>Lokal ASN</span><input type="number" id="v-las" value="65010"></label>
         <label class="fld"><span>Ekstern ASN</span><input type="number" id="v-ras" value="65020"></label>
+        <label class="fld"><span>Router-ID (tom = automatisk)</span><input type="text" id="v-rid" placeholder="f.eks. 10.10.0.1" autocomplete="off"></label>
       </div>
+      <label class="ck"><input type="checkbox" id="v-bgpbh" checked> Blackhole-rute for annonserte nett (sikrer at de annonseres)</label>
     </div>
     <div class="sub" id="v-nat-box" hidden>
       <p class="hint">Lokalt nett presenteres som <em>kartlagt lokalt</em>. Eksternt nett nås via <em>kartlagt eksternt</em>, som motparten NAT-er. Prefikslengden må være lik den ekte.</p>
@@ -298,6 +301,8 @@ label.ck input{accent-color:var(--accent);width:15px;height:15px;margin:0}
       <label class="ck"><input type="checkbox" id="a-dfs" checked> Ta med DFS-kanaler (5 GHz)</label>
       <label class="ck"><input type="checkbox" id="a-steer" checked> Band steering</label>
       <label class="ck"><input type="checkbox" id="a-wids" checked> Rogue-AP-skanning</label>
+      <label class="ck"><input type="checkbox" id="a-wx"> Utelat værradar-kanaler 120–128 (10 min DFS-sjekk)</label>
+      <label class="ck"><input type="checkbox" id="a-psc" checked> Bare PSC-kanaler på 6 GHz ved 20 MHz</label>
     </div>
     <div class="grid">
       <label class="fld"><span>Kanalbredde 5 GHz</span><select id="a-w5"><option>20MHz</option><option selected>40MHz</option><option>80MHz</option></select></label>
@@ -316,6 +321,7 @@ label.ck input{accent-color:var(--accent);width:15px;height:15px;margin:0}
     <div class="grid">
       <label class="fld"><span>Tilgang til AP-ene</span><select id="a-access"><option value="">Ingen (anbefalt)</option><option value="ssh" selected>SSH</option><option value="https ssh">HTTPS + SSH</option></select></label>
       <label class="fld"><span>Admin-passord på AP (valgfritt)</span><input type="text" id="a-pass" autocomplete="off"></label>
+      <label class="fld"><span>DHCP-ID-base for tunnel-SSID</span><input type="number" id="a-dhcpbase" value="700" min="1" max="60000"></label>
     </div>
   </div>
 
@@ -382,12 +388,12 @@ function render(segs){
   close();return c.L.join('\n')}
 function pre(tag){
   const segs=[],S=[];
+  if(chk('g-backup')){const d=new Date(),p=n=>String(n).padStart(2,'0');const cm=`pre-${tag}-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+    segs.push({ctx:'global',fn:c=>c.line('execute backup config flash '+cm)});
+    S.push(`Lagrer en revisjon (<code>${cm}</code>) før endringene${chk('g-revert')?' og før auto-revert slås på':''}. Gjenopprett med <code>execute revision list config</code> og <code>execute restore config flash &lt;id&gt;</code>.`)}
   if(chk('g-revert')){const t=Math.max(60,num('g-revert-t')||600);
     segs.push({ctx:'global',fn:c=>c.cfg('system global',()=>{c.set('cfg-save','revert');c.set('cfg-revert-timeout',t)})});
     S.push(`Auto-revert er på. Hvis du ikke kjører <code>execute cfg save</code> innen ${t} sekunder, starter enheten på nytt med forrige lagrede konfig. Når alt virker: <code>execute cfg save</code>, og deretter <code>config system global</code> / <code>set cfg-save automatic</code>.`)}
-  if(chk('g-backup')){const d=new Date(),p=n=>String(n).padStart(2,'0');const cm=`pre-${tag}-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
-    segs.push({ctx:'global',fn:c=>c.line('execute backup config flash '+cm)});
-    S.push(`Lagrer en revisjon (<code>${cm}</code>) før endringene. Gjenopprett med <code>execute revision list config</code> og <code>execute restore config flash &lt;id&gt;</code>.`)}
   return {segs,S}}
 function vdomName(){return val('g-vdom').trim()||'root'}
 
@@ -402,7 +408,7 @@ function genVPN(){
   const name=val('v-name').trim();if(!nameOK(name,15))E.push('VPN-navnet må være 1–15 tegn uten mellomrom (bokstaver, tall, - _ .). Det blir også navnet på tunnelgrensesnittet.');
   const peer=val('v-peer').trim(),peerIP=ip2i(peer)!==null,peerHost=!peerIP&&/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(peer);
   if(!peerIP&&!peerHost)E.push('Remote gateway må være en IPv4-adresse eller et DNS-navn.');
-  const psk=val('v-psk');if(/[\s"\\]/.test(psk))E.push('PSK kan ikke inneholde mellomrom, " eller \\.');else if(psk.length<8)E.push('PSK må være minst 8 tegn.');else if(psk.length<20)W.push('PSK er kortere enn 20 tegn. Trykk Generer for en sterk nøkkel.');
+  const psk=val('v-psk');if(/[\s"\\?]/.test(psk))E.push('PSK kan ikke inneholde mellomrom, ", \\ eller ?. Et ? åpner hjelpen når konfigen limes inn i CLI.');else if(psk.length<8)E.push('PSK må være minst 8 tegn.');else if(psk.length<20)W.push('PSK er kortere enn 20 tegn. Trykk Generer for en sterk nøkkel.');
   const wan=val('v-wan').trim(),lan=val('v-lan').trim();if(!wan)E.push('Oppgi WAN-grensesnitt.');if(!lan)E.push('Oppgi LAN-grensesnitt.');
   const ike=val('v-ike'),exact=val('v-sel')==='exact',pol=chk('v-pol'),inb=chk('v-inb')&&pol,dpd=chk('v-dpd');
   const sdwan=chk('v-sdwan'),bgp=chk('v-bgp'),nat=chk('v-nat');
@@ -418,10 +424,18 @@ function genVPN(){
   let tl='',tr='';
   if(bgp||sdwan){tl=val('v-tl').trim();tr=val('v-tr').trim();
     if(bgp&&(ip2i(tl)===null||ip2i(tr)===null))E.push('BGP krever gyldig lokal og ekstern tunnel-IP.');
-    if(!bgp&&(tl||tr)&&(ip2i(tl)===null||ip2i(tr)===null))E.push('Tunnel-IP-ene er ikke gyldige IPv4-adresser.')}
+    if(!bgp&&(tl||tr)&&(ip2i(tl)===null||ip2i(tr)===null))E.push('Tunnel-IP-ene er ikke gyldige IPv4-adresser.');
+    if(tl&&tr&&ip2i(tl)!==null&&ip2i(tr)!==null){const a=ip2i(tl),b=ip2i(tr),n=(a&0xFFFFFFFC)>>>0;
+      if(a===b)E.push('Lokal og ekstern tunnel-IP kan ikke være like.');
+      else if(((b&0xFFFFFFFC)>>>0)!==n||a===n||b===n||a===n+3||b===n+3)E.push(`Tunnel-IP-ene må være de to brukbare adressene i samme /30, f.eks. ${i2ip(n+1)} og ${i2ip(n+2)}. remote-ip settes med maske /30.`)}}
   const zone=val('v-zone').trim(),mid=num('v-mid'),hc=val('v-hc').trim();
   if(sdwan){if(!nameOK(zone,35))E.push('SD-WAN-sonen må ha et gyldig navn.');if(!(mid>=1&&mid<=512))E.push('SD-WAN medlem-ID må være 1–512.');if(hc&&ip2i(hc)===null)E.push('SLA-ping mål må være en IPv4-adresse.');if(hc&&!tl)W.push('SLA-ping over tunnelen trenger tunnel-IP. Fyll inn tunnel-IP-ene.')}
   const las=num('v-las'),ras=num('v-ras');if(bgp&&(!(las>0)||!(ras>0)))E.push('Oppgi gyldige ASN-er.');
+  const rid=val('v-rid').trim(),bgpbh=bgp&&chk('v-bgpbh'),zonenew=chk('v-zonenew');
+  if(bgp&&rid&&ip2i(rid)===null)E.push('Router-ID må skrives som en IPv4-adresse.');
+  if(bgp&&!rid)W.push('Router-ID velges automatisk (høyeste loopback- eller grensesnitt-IP) og kan endre seg når grensesnitt endres. Fortinet anbefaler å sette den manuelt.');
+  if(bgp&&!bgpbh)W.push('Uten blackhole-rute annonseres et nett bare hvis nøyaktig samme prefiks finnes i rutetabellen (network-import-check). Et /16 annonseres for eksempel ikke hvis bare /24-nett finnes lokalt.');
+  if(bgp&&L.length>30)E.push('Maks 30 lokale subnett med BGP.');
   const p1=chips('v-p1'),p1dh=chips('v-p1dh'),p2=chips('v-p2'),p2dh=chips('v-p2dh');
   if(!p1.length)E.push('Velg minst ett phase 1-forslag.');if(!p1dh.length)E.push('Velg minst én DH-gruppe for phase 1.');if(!p2.length)E.push('Velg minst ett phase 2-forslag.');
   if(ike==='1'&&p1.some(x=>/gcm|chacha/.test(x)))E.push('GCM- og ChaCha20-forslag i phase 1 krever IKEv2.');
@@ -432,6 +446,8 @@ function genVPN(){
   const p1life=num('v-p1life')||28800,p2life=num('v-p2life')||3600;
   const dst=sdwan?zone:name,pairs=[];
   if(exact)SL.forEach((l,i)=>RN.forEach((r,j)=>pairs.push({n:`${name}-p2-${i+1}-${j+1}`,l,r})));
+  const tunOK=tl&&tr&&ip2i(tl)!==null&&ip2i(tr)!==null;
+  if(exact&&tunOK&&(bgp||(sdwan&&hc)))pairs.push({n:`${name}-p2-tun`,l:cidr(tl+'/32'),r:cidr(tr+'/32')});
   const p2names=exact?pairs.map(p=>p.n):[`${name}-p2`];
   const Lname=L.map((_,i)=>`${name}_L${i+1}`),Rname=RN.map((_,i)=>`${name}_R${i+1}`);
   const adv=bgp?(nat&&ml?[ml]:L):[];
@@ -457,8 +473,8 @@ function genVPN(){
       c.cfg('firewall addrgrp',()=>{c.edit(`${name}_local`,()=>c.set('member',Lname.map(qq).join(' ')));c.edit(`${name}_remote`,()=>c.set('member',Rname.map(qq).join(' ')))});
     }
     if(nat&&ml&&L[0]){
-      c.cfg('firewall ippool',()=>c.edit(`${name}_pool`,()=>{c.set('type','fixed-port-range');c.set('startip',ml.netS);c.set('endip',ml.bcS);c.set('source-startip',L[0].netS);c.set('source-endip',L[0].bcS)}));
-      if(inb)c.cfg('firewall vip',()=>c.edit(`${name}_vip`,()=>{c.set('extip',`${ml.netS}-${ml.bcS}`);c.set('mappedip',qq(`${L[0].netS}-${L[0].bcS}`));c.set('extintf',sdwan?'"any"':qq(name))}));
+      c.cfg('firewall ippool',()=>c.edit(`${name}_pool`,()=>{c.set('type','fixed-port-range');c.set('startip',ml.netS);c.set('endip',ml.bcS);c.set('source-startip',L[0].netS);c.set('source-endip',L[0].bcS);c.set('arp-reply','disable')}));
+      if(inb)c.cfg('firewall vip',()=>c.edit(`${name}_vip`,()=>{c.set('extip',`${ml.netS}-${ml.bcS}`);c.set('mappedip',qq(`${L[0].netS}-${L[0].bcS}`));c.set('extintf',sdwan?'"any"':qq(name));c.set('arp-reply','disable')}));
     }}});
   if(tl&&tr)D.push({ctx:'global',fn:c=>c.cfg('system interface',()=>c.edit(name,()=>{c.set('ip',`${tl} 255.255.255.255`);c.set('remote-ip',`${tr} 255.255.255.252`);c.set('allowaccess','ping')}))});
   D.push({ctx:'vdom',fn:c=>{
@@ -470,8 +486,8 @@ function genVPN(){
     c.cfg('router static',()=>{RN.forEach((r,i)=>{
       if(!bgp)c.edit(base+i,()=>{c.set('dst',`${r.netS} ${r.maskS}`);if(sdwan)c.set('sdwan-zone',qq(zone));else c.set('device',qq(name));c.set('comment',qq(name+' tunnel'))});
       c.edit(base+50+i,()=>{c.set('dst',`${r.netS} ${r.maskS}`);c.set('blackhole','enable');c.set('distance',254);c.set('comment',qq(name+' blackhole'))})});
-      if(bgp&&nat&&ml)c.edit(base+99,()=>{c.set('dst',`${ml.netS} ${ml.maskS}`);c.set('blackhole','enable');c.set('distance',254);c.set('comment',qq(name+' NAT-annonsering'))})});
-    if(bgp)c.cfg('router bgp',()=>{c.set('as',las);
+      if(bgpbh)adv.forEach((n,i)=>c.edit(base+100+i,()=>{c.set('dst',`${n.netS} ${n.maskS}`);c.set('blackhole','enable');c.set('distance',254);c.set('comment',qq(name+' BGP-annonsering'))}))});
+    if(bgp)c.cfg('router bgp',()=>{c.set('as',las);if(rid)c.set('router-id',rid);
       c.cfg('neighbor',()=>c.edit(tr,()=>{c.set('remote-as',ras);c.set('soft-reconfiguration','enable');c.set('link-down-failover','enable')}));
       c.cfg('network',()=>adv.forEach((n,i)=>c.edit(base+i,()=>c.set('prefix',`${n.netS} ${n.maskS}`))))});
     if(pol)c.cfg('firewall policy',()=>{
@@ -485,8 +501,8 @@ function genVPN(){
   U.push({ctx:'vdom',fn:c=>{
     if(pol)c.cfg('firewall policy',()=>{c.line('delete '+base);if(inb)c.line('delete '+(base+1))});
     if(bgp)c.cfg('router bgp',()=>{c.cfg('neighbor',()=>c.line('delete '+qq(tr)));c.cfg('network',()=>adv.forEach((_,i)=>c.line('delete '+(base+i))))});
-    c.cfg('router static',()=>{RN.forEach((_,i)=>{if(!bgp)c.line('delete '+(base+i));c.line('delete '+(base+50+i))});if(bgp&&nat&&ml)c.line('delete '+(base+99))});
-    if(sdwan)c.cfg('system sdwan',()=>{if(hc)c.cfg('health-check',()=>c.line('delete '+qq(name+'-hc')));c.cfg('members',()=>c.line('delete '+mid));c.cfg('zone',()=>c.line('delete '+qq(zone)))});
+    c.cfg('router static',()=>{RN.forEach((_,i)=>{if(!bgp)c.line('delete '+(base+i));c.line('delete '+(base+50+i))});if(bgpbh)adv.forEach((_,i)=>c.line('delete '+(base+100+i)))});
+    if(sdwan)c.cfg('system sdwan',()=>{if(hc)c.cfg('health-check',()=>c.line('delete '+qq(name+'-hc')));c.cfg('members',()=>c.line('delete '+mid));if(zonenew)c.cfg('zone',()=>c.line('delete '+qq(zone)))});
     if(nat&&ml){if(inb)c.cfg('firewall vip',()=>c.line('delete '+qq(name+'_vip')));c.cfg('firewall ippool',()=>c.line('delete '+qq(name+'_pool')))}
     if(pol){c.cfg('firewall addrgrp',()=>{c.line('delete '+qq(name+'_local'));c.line('delete '+qq(name+'_remote'))});
       c.cfg('firewall address',()=>[...Lname,...Rname].forEach(n=>c.line('delete '+qq(n))))}
@@ -497,9 +513,10 @@ function genVPN(){
   S.push(exact?`${pairs.length} phase 2-selektor(er), én per subnettpar.`:'Én phase 2 med 0.0.0.0/0. Rutene bestemmer hva som går i tunnelen.');
   if(!bgp)S.push(`Statiske ruter til ${RN.map(r=>'<code>'+r.txt+'</code>').join(', ')} med ID ${base}–${base+RN.length-1}.`);
   S.push(`Blackhole-ruter (distance 254) med ID ${base+50}–${base+50+RN.length-1}. De stopper lekkasje ut på WAN når tunnelen er nede.`);
-  if(sdwan)S.push(`Tunnelen legges i SD-WAN-sonen <code>${esc(zone)}</code> som medlem ${mid}. Policyene bruker sonen, ikke tunnelen.`);
-  if(bgp){S.push(`BGP AS ${las} mot nabo ${esc(tr)} (AS ${ras}). Annonserer ${adv.map(n=>'<code>'+n.txt+'</code>').join(', ')}.`);W.push('Kjører BGP allerede på enheten, sjekk at <code>set as</code> stemmer med eksisterende AS før du limer inn.')}
-  if(nat&&ml&&L[0])S.push(`NAT: ${L[0].txt} presenteres som ${ml.txt} (ippool${inb?' og VIP':''}). Motparten må rute ${ml.txt} hit.`);
+  if(sdwan)S.push(`Tunnelen legges i SD-WAN-sonen <code>${esc(zone)}</code> som medlem ${mid}. Policyene bruker sonen, ikke tunnelen. ${zonenew?'Angre sletter sonen, så den må ikke brukes av andre tunneler.':'Sonen finnes fra før og blir stående ved angre.'}`);
+  if(exact&&tunOK&&(bgp||(sdwan&&hc)))S.push(`Ekstra phase 2-selektor <code>${esc(name)}-p2-tun</code> for tunnel-IP-ene (${esc(tl)} ↔ ${esc(tr)}), så BGP og SLA-ping kommer gjennom.`);
+  if(bgp){S.push(`BGP AS ${las} mot nabo ${esc(tr)} (AS ${ras}). Annonserer ${adv.map(n=>'<code>'+n.txt+'</code>').join(', ')}${bgpbh?` (blackhole-ruter med ID ${base+100}–${base+99+adv.length} sørger for at prefiksene finnes i rutetabellen)`:''}.${rid?` Router-ID ${esc(rid)}.`:''}`);W.push('Kjører BGP allerede på enheten, sjekk at <code>set as</code> stemmer med eksisterende AS før du limer inn.')}
+  if(nat&&ml&&L[0])S.push(`NAT: ${L[0].txt} presenteres som ${ml.txt} (ippool${inb?' og VIP':''}, begge med <code>arp-reply disable</code>). Motparten må rute ${ml.txt} hit.`);
   if(pol)S.push(`Policy ${base} (ut)${inb?` og ${base+1} (inn)`:''} med logging av all trafikk.`);
   S.push('Angre-fanen sletter alt i omvendt rekkefølge. Policy- og rute-ID-ene må være ledige før utrulling.');
   if(!peerHost&&peerIP){const n=ip2i(peer);if(n>>>24===10||(n>>>20)===0xAC1||(n>>>16)===0xC0A8)W.push('Remote gateway er en privat adresse. Er det riktig?')}
@@ -551,7 +568,9 @@ function genVLAN(){
   const ids=new Set,names=new Set,nets=[];
   V.forEach((v,i)=>{const tag=`VLAN ${v.vid||'#'+(i+1)}`;const vid=+v.vid;
     if(!(vid>=1&&vid<=4094))E.push(`${tag}: VLAN-ID må være 1–4094.`);else if(ids.has(vid))E.push(`${tag}: VLAN-ID ${vid} er brukt to ganger.`);ids.add(vid);
-    if(!nameOK(v.name,15))E.push(`${tag}: navnet må være 1–15 tegn uten mellomrom.`);else if(names.has(v.name))E.push(`${tag}: navnet ${esc(v.name)} er brukt to ganger.`);names.add(v.name);
+    if(!nameOK(v.name,15))E.push(`${tag}: navnet må være 1–15 tegn uten mellomrom.`);
+    if(/["?]/.test(v.alias))E.push(`${tag}: alias kan ikke inneholde " eller ?.`);
+    if(v.ap&&!v.dhcp)W.push(`${tag}: FortiAP-nett uten DHCP-server. AP-ene får da verken IP-adresse eller option 138 fra FortiGaten.`);else if(names.has(v.name))E.push(`${tag}: navnet ${esc(v.name)} er brukt to ganger.`);names.add(v.name);
     const g=cidr(v.gw);v.g=g;
     if(!g){E.push(`${tag}: gateway må skrives som IP/prefiks, f.eks. 10.10.10.1/24.`);return}
     if(g.p>30)E.push(`${tag}: prefikset /${g.p} er for lite for et klientnett.`);
@@ -568,7 +587,7 @@ function genVLAN(){
   const acc=v=>[v.ping&&'ping',v.https&&'https',v.ssh&&'ssh',v.ap&&'fabric'].filter(Boolean);
   const P=pre('vlan');const D=[...P.segs],U=[];S.push(...P.S);
   D.push({ctx:'global',fn:c=>c.cfg('system interface',()=>V.forEach(v=>{if(!v.g)return;c.edit(v.name,()=>{
-    c.set('vdom',qq(vd));c.set('ip',`${v.g.ipS} ${v.g.maskS}`);const a=acc(v);if(a.length)c.set('allowaccess',a.join(' '));
+    c.set('vdom',qq(vd));c.set('type','vlan');c.set('ip',`${v.g.ipS} ${v.g.maskS}`);const a=acc(v);if(a.length)c.set('allowaccess',a.join(' '));
     if(v.alias)c.set('alias',qq(v.alias));c.set('device-identification','enable');c.set('role',v.role);
     if(v.ap)c.set('auto-auth-extension-device','enable');
     c.set('interface',qq(parent));c.set('vlanid',v.vid)})}))});
@@ -596,8 +615,8 @@ function genVLAN(){
   if(apV.length)U.push({ctx:'global',fn:c=>c.cfg('system ntp',()=>c.line('unselect interface '+apV.map(v=>qq(v.name)).join(' ')))});
   U.push({ctx:'global',fn:c=>c.cfg('system interface',()=>V.forEach(v=>v.g&&c.line('delete '+qq(v.name))))});
   V.forEach(v=>{if(!v.g)return;const parts=[`VLAN ${v.vid} <code>${esc(v.name)}</code> på <code>${esc(parent)}</code> med gateway ${v.g.ipS}/${v.g.p}`];
-    if(v.dhcp)parts.push(`DHCP ${i2ip(v.s)}–${i2ip(v.e)}`);if(v.inet)parts.push(`internett via ${esc(wan)} (policy ${base+V.indexOf(v)})`);if(v.ap)parts.push('klar for FortiAP med auto-godkjenning, option 138 og NTP');S.push(parts.join(', ')+'.')});
-  if(V.some(v=>v.ap))S.push('VLAN merket FortiAP-nett får <code>fabric</code> i allowaccess (CAPWAP), <code>auto-auth-extension-device</code> og DHCP option 138 som peker AP-ene til FortiGaten. Grensesnittet legges også til under <i>NTP: Listen on interfaces</i>, og DHCP deler ut FortiGaten som NTP-server. FortiAP og FortiSwitch krever NTP.');
+    if(v.dhcp)parts.push(`DHCP ${i2ip(v.s)}–${i2ip(v.e)}`);if(v.inet)parts.push(`internett via ${esc(wan)} (policy ${base+V.indexOf(v)})`);if(v.ap)parts.push(v.dhcp?'klar for FortiAP med auto-godkjenning, option 138 og NTP':'klar for FortiAP med auto-godkjenning og NTP, men uten DHCP');S.push(parts.join(', ')+'.')});
+  if(V.some(v=>v.ap))S.push('VLAN merket FortiAP-nett får <code>fabric</code> i allowaccess (CAPWAP), <code>auto-auth-extension-device</code> og, når DHCP er på, option 138 som peker AP-ene til FortiGaten. Grensesnittet legges også til under <i>NTP: Listen on interfaces</i>, og DHCP deler ut FortiGaten som NTP-server. FortiAP og FortiSwitch krever NTP.');
   if(V.some(v=>v.https&&v.inet))W.push('HTTPS-administrasjon er åpen på et VLAN med internett-tilgang. Vurder å begrense det til admin-nett.');
   S.push('Angre-fanen sletter policyer og DHCP-servere før grensesnittene. Et grensesnitt som fortsatt brukes andre steder, kan ikke slettes.');
   return {E,W,S,D,U}}
@@ -660,18 +679,23 @@ function genAP(){
   const darrp=chk('a-darrp'),dfs=chk('a-dfs'),steer=chk('a-steer'),wids=chk('a-wids'),w5=val('a-w5'),w6=val('a-w6');
   const pw={'2g':[num('a-p2l'),num('a-p2h')],'5g':[num('a-p5l'),num('a-p5h')],'6g':[num('a-p6l'),num('a-p6h')]};
   for(const [b,[l,h]] of Object.entries(pw))if(!(l>=1&&h<=30&&l<=h))E.push(`Effekt for ${b.replace('g',' GHz').replace('2 ','2,4 ')}: min må være lavere enn maks, innenfor 1–30 dBm.`);
-  const access=val('a-access'),apPass=val('a-pass');if(apPass&&(apPass.length<8||/[\s"\\]/.test(apPass)))E.push('AP-passordet må være minst 8 tegn uten mellomrom, " eller \\.');
+  const access=val('a-access'),apPass=val('a-pass');if(apPass&&(apPass.length<8||/[\s"\\?]/.test(apPass)))E.push('AP-passordet må være minst 8 tegn uten mellomrom, ", \\ eller ?.');
+  const dbase=num('a-dhcpbase');
   if(access.includes('https'))W.push('HTTPS mot AP-ene er sjelden nødvendig. SSH holder for feilsøking.');
   const SS=[...document.querySelectorAll('.card-ssid')].map(readCard);if(!SS.length)E.push('Legg til minst én SSID.');
   const rname=val('a-rname').trim(),rip=val('a-rip').trim(),rsec=val('a-rsec');const needR=SS.some(s=>ENT.includes(s.sec));
-  if(needR){if(!nameOK(rname,35))E.push('RADIUS-navnet er ugyldig.');if(ip2i(rip)===null)E.push('RADIUS-server må være en IPv4-adresse.');if(!rsec)E.push('Oppgi delt hemmelighet for RADIUS.');else if(/[\s"\\]/.test(rsec))E.push('RADIUS-hemmeligheten kan ikke inneholde mellomrom, " eller \\.')}
+  if(needR){if(!nameOK(rname,35))E.push('RADIUS-navnet er ugyldig.');if(ip2i(rip)===null)E.push('RADIUS-server må være en IPv4-adresse.');if(!rsec)E.push('Oppgi delt hemmelighet for RADIUS.');else if(/[\s"\\?]/.test(rsec))E.push('RADIUS-hemmeligheten kan ikke inneholde mellomrom, ", \\ eller ?.')}
   const vapNames=new Set;const has6=models.includes('231K');
   SS.forEach((s,i)=>{const tag=`SSID «${esc(s.ssid||'#'+(i+1))}»`;
-    if(!s.ssid||s.ssid.length>32||/"/.test(s.ssid))E.push(`${tag}: SSID må være 1–32 tegn uten ".`);
+    if(!s.ssid||s.ssid.length>32||/["?]/.test(s.ssid))E.push(`${tag}: SSID må være 1–32 tegn uten " eller ?.`);
     if(!nameOK(s.vap,15))E.push(`${tag}: objektnavnet må være 1–15 tegn uten mellomrom.`);else if(vapNames.has(s.vap))E.push(`${tag}: objektnavnet ${esc(s.vap)} er brukt to ganger.`);vapNames.add(s.vap);
-    if(['wpa2p','trans','sae'].includes(s.sec)&&(s.pw.length<8||s.pw.length>63||/["\\]/.test(s.pw)))E.push(`${tag}: passordet må være 8–63 tegn uten " eller \\.`);
+    if(['wpa2p','trans','sae'].includes(s.sec)&&(s.pw.length<8||s.pw.length>63||/["\\?]/.test(s.pw)))E.push(`${tag}: passordet må være 8–63 tegn uten ", \\ eller ?. Et ? åpner hjelpen når konfigen limes inn i CLI.`);
     if(s.mode==='bridge'&&s.vlan&&!(+s.vlan>=1&&+s.vlan<=4094))E.push(`${tag}: VLAN-ID må være 1–4094.`);
-    if(s.mode==='tunnel'){s.tc=cidr(s.tcidr);if(!s.tc||s.tc.hostBits===false||s.tc.p>30)E.push(`${tag}: tunnel-nett må være gateway-IP/prefiks, f.eks. 10.50.0.1/24.`)}
+    if(s.mode==='tunnel'){s.tc=cidr(s.tcidr);const t=s.tc;
+      if(!t||t.p>30||t.ip===t.net||t.ip===t.bc){E.push(`${tag}: tunnel-nett må være gateway-IP/prefiks, f.eks. 10.50.0.1/24. Gateway kan ikke være nett- eller kringkastingsadressen.`);s.tc=null}
+      else{const st=t.net+Math.min(10,Math.max(1,(t.bc-t.net)>>2)),en=t.bc-1;
+        if(t.ip>=st&&t.ip<=en){if(t.ip-st>=en-t.ip){s.ds=st;s.de=t.ip-1}else{s.ds=t.ip+1;s.de=en}}else{s.ds=st;s.de=en}
+        if(s.ds>s.de)E.push(`${tag}: tunnel-nettet er for lite til et DHCP-område.`)}}
     if(!s.r2&&!s.r5&&!s.r6)E.push(`${tag}: velg minst én radio.`);
     s.on6=s.r6&&OK6.includes(s.sec);
     if(s.r6&&!OK6.includes(s.sec))W.push(`${tag}: 6 GHz krever WPA3 SAE, WPA3 Enterprise eller OWE. Den sendes derfor ikke ut på 6 GHz.`);
@@ -681,13 +705,14 @@ function genAP(){
   });
   const profName=m=>def?`FAP${m}-default`:`${prefix}-${m}`;
   const ser=val('a-serials').split('\n').map(x=>x.trim()).filter(Boolean).map(line=>{const [sn,nm]=line.split(/[;,]/).map(x=>(x||'').trim());const mm=(sn||'').toUpperCase().match(/^FP(231F|431F|221K|231K)/);return{sn:(sn||'').toUpperCase(),nm,m:mm&&mm[1]}});
-  ser.forEach(s=>{if(!/^FP[0-9A-Z]{10,14}$/.test(s.sn))E.push(`Serienummer ${esc(s.sn)} ser ikke riktig ut.`);else if(!s.m)E.push(`Serienummer ${esc(s.sn)} er ikke en av modellene 231F, 431F, 221K eller 231K.`);else if(!models.includes(s.m))E.push(`Serienummer ${esc(s.sn)} er en ${s.m}, men den modellen er ikke valgt.`);if(s.nm&&(s.nm.length>35||/"/.test(s.nm)))E.push(`Navnet på ${esc(s.sn)} må være maks 35 tegn uten ".`)});
+  ser.forEach(s=>{if(!/^FP[0-9A-Z]{10,14}$/.test(s.sn))E.push(`Serienummer ${esc(s.sn)} ser ikke riktig ut.`);else if(!s.m)E.push(`Serienummer ${esc(s.sn)} er ikke en av modellene 231F, 431F, 221K eller 231K.`);else if(!models.includes(s.m))E.push(`Serienummer ${esc(s.sn)} er en ${s.m}, men den modellen er ikke valgt.`);if(s.nm&&(s.nm.length>35||/["?]/.test(s.nm)))E.push(`Navnet på ${esc(s.sn)} må være maks 35 tegn uten " eller ?.`)});
   /* Bare primærkanalen i hver bonded blokk: 40 MHz = 36,44,52…, 80 MHz = 36,52,100,116. Ufullstendige blokker (f.eks. 132–144 i ETSI) utelates. */
   const BLK={'20MHz':1,'40MHz':2,'80MHz':4,'160MHz':8};
   const prim=(all,base,w)=>{const n=BLK[w]||1,set=new Set(all);return all.filter(c=>(c-base)%(4*n)===0&&Array.from({length:n},(_,k)=>c+4*k).every(x=>set.has(x))).map(String)};
-  const ch5all=[36,40,44,48].concat(dfs?[52,56,60,64,100,104,108,112,116,120,124,128,132,136,140]:[]);
+  const wx=chk('a-wx'),psc=chk('a-psc');
+  const ch5all=[36,40,44,48].concat(dfs?[52,56,60,64,100,104,108,112,116,120,124,128,132,136,140]:[]).filter(c=>!(wx&&c>=120&&c<=128));
   const ch6all=[];for(let c=1;c<=93;c+=4)ch6all.push(c);
-  const ch5=prim(ch5all,36,w5),ch6=prim(ch6all,1,w6);
+  const ch5=prim(ch5all,36,w5),ch6=psc&&w6==='20MHz'?['5','21','37','53','69','85']:prim(ch6all,1,w6);
   if(SS.some(s=>s.r5)){if(!ch5.length)E.push(`Ingen gyldige 5 GHz-kanaler med ${w5}. Slå på DFS-kanaler eller velg smalere kanalbredde.`);
     else if(ch5.length<3)W.push(`5 GHz med ${w5} gir bare ${ch5.length} kanal(er) (${ch5.join(', ')})${dfs?'':'. Slå på DFS-kanaler'} eller velg smalere kanalbredde, ellers deler nabo-AP-er kanal.`)}
   if(has6&&SS.some(s=>s.on6)&&ch6.length<3)W.push(`6 GHz med ${w6} gir bare ${ch6.length} kanaler (${ch6.join(', ')}). 80 MHz gir 6 kanaler og passer bedre når det er mange AP-er.`);
@@ -718,9 +743,10 @@ function genAP(){
     })));
   }});
   if(tun.length)D.push({ctx:'global',fn:c=>c.cfg('system interface',()=>tun.forEach(s=>c.edit(s.vap,()=>{c.set('ip',`${s.tc.ipS} ${s.tc.maskS}`);c.set('allowaccess','ping');c.set('role','lan');c.set('device-identification','enable')})))});
-  if(tun.length)D.push({ctx:'vdom',fn:c=>c.cfg('system dhcp server',()=>tun.forEach((s,i)=>c.edit(700+i,()=>{
+  if(tun.length&&!(dbase>=1&&dbase+tun.length<=60000))E.push('DHCP-ID-base for tunnel-SSID må være 1–60000.');
+  if(tun.length)D.push({ctx:'vdom',fn:c=>c.cfg('system dhcp server',()=>tun.forEach((s,i)=>c.edit(dbase+i,()=>{
     c.set('dns-service','default');c.set('default-gateway',s.tc.ipS);c.set('netmask',s.tc.maskS);c.set('interface',qq(s.vap));
-    c.cfg('ip-range',()=>c.edit(1,()=>{c.set('start-ip',i2ip(s.tc.net+Math.min(10,Math.max(1,(s.tc.bc-s.tc.net)>>2))));c.set('end-ip',i2ip(s.tc.bc-1))}))})))});
+    c.cfg('ip-range',()=>c.edit(1,()=>{c.set('start-ip',i2ip(s.ds));c.set('end-ip',i2ip(s.de))}))})))});
   D.push({ctx:'vdom',fn:c=>{
     c.cfg('wireless-controller wtp-profile',()=>models.forEach(m=>{const M=MODELS[m];c.edit(profName(m),()=>{
       c.cfg('platform',()=>{c.set('type',m);if(!M.k)c.set('ddscan',wids?'enable':'disable')});
@@ -748,7 +774,7 @@ function genAP(){
     c.cfg('wireless-controller wtp-profile',()=>models.forEach(m=>{const M=MODELS[m];
       if(def)c.edit(profName(m),()=>M.r.forEach((r,i)=>{if(r[0]!=='scan')c.cfg('radio-'+(i+1),()=>{c.line('unset vaps');c.set('vap-all','tunnel')})}));
       else c.line('delete '+qq(profName(m)))}));
-    if(tun.length)c.cfg('system dhcp server',()=>tun.forEach((_,i)=>c.line('delete '+(700+i))));
+    if(tun.length)c.cfg('system dhcp server',()=>tun.forEach((_,i)=>c.line('delete '+(dbase+i))));
     c.cfg('wireless-controller vap',()=>SS.forEach(s=>c.line('delete '+qq(s.vap))));
     if(needR)c.cfg('user radius',()=>c.line('delete '+qq(rname)));}});
   if(ntp&&iface)U.push({ctx:'global',fn:c=>c.cfg('system ntp',()=>c.line('unselect interface '+qq(iface)))});
@@ -759,11 +785,11 @@ function genAP(){
   if(ztp)S.push(`<code>${esc(iface)}</code> får <code>fabric</code> (CAPWAP) lagt til i allowaccess med <code>append</code>, så eksisterende tilganger beholdes. Nye AP-er godkjennes automatisk.`);
   if(ntp&&iface)S.push(`<code>${esc(iface)}</code> legges til under <i>NTP: Listen on interfaces</i> (<code>system ntp</code>, server-mode). FortiLink-enheter som AP-er og switcher trenger riktig tid for å koble seg til og validere sertifikater. <code>append</code> beholder eksisterende NTP-grensesnitt.`);
   if(def)S.push('Profilene skrives til standardprofilene. Da får auto-godkjente AP-er riktig oppsett med én gang. Angre fjerner SSID-ene fra profilene, men lar resten stå.');
-  S.push(`Land ${esc(country)}. 5 GHz bruker kanal ${ch5.join(', ')} med ${w5}${has6?`. 6 GHz bruker kanal ${ch6.join(', ')} med ${w6} (EU, 5945–6425 MHz)`:''}. Bare primærkanalen i hver blokk listes, slik FortiOS krever ved kanalbinding.`);
+  S.push(`Land ${esc(country)}. 5 GHz bruker kanal ${ch5.join(', ')} med ${w5}${has6?`. 6 GHz bruker kanal ${ch6.join(', ')} med ${w6} (EU, 5945–6425 MHz)`:''}. Ved kanalbinding listes bare første kanal i hver blokk, slik FortiOS krever.${wx?' Værradar-kanalene 120–128 er utelatt.':''}${has6&&psc&&w6==='20MHz'?' 6 GHz bruker bare PSC-kanaler, som 6 GHz-klienter skanner først.':''}`);
   if(darrp)S.push('DARRP velger kanal innenfor listen og optimaliserer en gang i døgnet.');
   if(steer)S.push('Band steering er en innstilling for hele profilen i FortiOS (<code>frequency-handoff</code>) og gjelder alle SSID-er.');
   if(SS.some(s=>s.mode==='bridge'&&s.vlan))S.push('Bridge med VLAN: switchporten til AP-en må trunke VLAN-ene '+[...new Set(SS.filter(s=>s.mode==='bridge'&&s.vlan).map(s=>s.vlan))].join(', ')+', med AP-nettet som native.');
-  if(tun.length)S.push(`Tunnel-SSID-er får eget grensesnitt og DHCP (ID ${700}–${699+tun.length}). Du må selv lage brannmurpolicyer for dem.`);
+  if(tun.length)S.push(`Tunnel-SSID-er får eget grensesnitt og DHCP (ID ${dbase}–${dbase+tun.length-1}). ID-en må ikke kollidere med DHCP-servere for VLAN, som bruker VLAN-ID-en. Du må selv lage brannmurpolicyer for dem.`);
   if(SS.some(s=>s.sec==='sae'&&s.on6))S.push('WPA3 SAE på 6 GHz bruker H2E (<code>sae-h2e-only</code>). Eldre WPA3-klienter uten H2E kobler seg ikke til den SSID-en.');
   if(ser.length)S.push(`${ser.filter(s=>s.m).length} AP-er forhåndsregistreres og godkjennes${chk('a-fw')?', og oppgraderes til nyeste firmware én gang':''}.`);
   if(models.includes('221K'))W.push('FAP-221K er ny. Kjør <code>config wireless-controller wtp-profile</code> → <code>edit x</code> → <code>config platform</code> → <code>set type ?</code> og sjekk at 221K finnes på din FortiOS-versjon.');
@@ -787,6 +813,7 @@ function update(){
   $('lines').textContent=view==='summary'?'':`${txt.split('\n').length} linjer · ${view==='undo'?'angre':'utrulling'}`;
 }
 function syncVisibility(){
+  $('g-revert-box').hidden=!chk('g-revert');
   $('v-tun-box').hidden=!(chk('v-bgp')||chk('v-sdwan'));$('v-sdwan-box').hidden=!chk('v-sdwan');$('v-bgp-box').hidden=!chk('v-bgp');$('v-nat-box').hidden=!chk('v-nat');
   $('a-prefix-box').hidden=chk('a-def');$('a-def-hint').hidden=!chk('a-def');
   document.querySelectorAll('.card-vlan').forEach(syncVlan);document.querySelectorAll('.card-ssid').forEach(syncSsid);}

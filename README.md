@@ -1,6 +1,6 @@
 # FortiOS Config Generator
 
-En enkel nettside som lager CLI-konfigurasjon for FortiGate med FortiOS 7.6. Alt kjører lokalt i nettleseren. Ingen data sendes noe sted, og det trengs ingen server eller byggesteg.
+En enkel nettside som lager CLI-konfigurasjon for FortiGate med FortiOS 7.6. Alt kjører lokalt i nettleseren, og det trengs ingen server eller byggesteg. Konfigurasjon og passord sendes ikke noe sted. Siden henter bare skrifttyper fra Google Fonts, og uten nett brukes systemets skrifttyper.
 
 ## Faner
 
