@@ -447,7 +447,10 @@ function genVPN(){
   const dst=sdwan?zone:name,pairs=[];
   if(exact)SL.forEach((l,i)=>RN.forEach((r,j)=>pairs.push({n:`${name}-p2-${i+1}-${j+1}`,l,r})));
   const tunOK=tl&&tr&&ip2i(tl)!==null&&ip2i(tr)!==null;
-  if(exact&&tunOK&&(bgp||(sdwan&&hc)))pairs.push({n:`${name}-p2-tun`,l:cidr(tl+'/32'),r:cidr(tr+'/32')});
+  const hcOK=sdwan&&hc&&ip2i(hc)!==null;
+  const tunSel=exact&&tunOK&&(bgp||(hcOK&&hc===tr)), hcSel=exact&&tunOK&&hcOK&&hc!==tr;
+  if(tunSel)pairs.push({n:`${name}-p2-tun`,l:cidr(tl+'/32'),r:cidr(tr+'/32')});
+  if(hcSel)pairs.push({n:`${name}-p2-hc`,l:cidr(tl+'/32'),r:cidr(hc+'/32')});
   const p2names=exact?pairs.map(p=>p.n):[`${name}-p2`];
   const Lname=L.map((_,i)=>`${name}_L${i+1}`),Rname=RN.map((_,i)=>`${name}_R${i+1}`);
   const adv=bgp?(nat&&ml?[ml]:L):[];
@@ -514,7 +517,8 @@ function genVPN(){
   if(!bgp)S.push(`Statiske ruter til ${RN.map(r=>'<code>'+r.txt+'</code>').join(', ')} med ID ${base}–${base+RN.length-1}.`);
   S.push(`Blackhole-ruter (distance 254) med ID ${base+50}–${base+50+RN.length-1}. De stopper lekkasje ut på WAN når tunnelen er nede.`);
   if(sdwan)S.push(`Tunnelen legges i SD-WAN-sonen <code>${esc(zone)}</code> som medlem ${mid}. Policyene bruker sonen, ikke tunnelen. ${zonenew?'Angre sletter sonen, så den må ikke brukes av andre tunneler.':'Sonen finnes fra før og blir stående ved angre.'}`);
-  if(exact&&tunOK&&(bgp||(sdwan&&hc)))S.push(`Ekstra phase 2-selektor <code>${esc(name)}-p2-tun</code> for tunnel-IP-ene (${esc(tl)} ↔ ${esc(tr)}), så BGP og SLA-ping kommer gjennom.`);
+  if(tunSel)S.push(`Ekstra phase 2-selektor <code>${esc(name)}-p2-tun</code> for tunnel-IP-ene (${esc(tl)} ↔ ${esc(tr)}), så ${bgp?'BGP':'SLA-ping'} kommer gjennom.`);
+  if(hcSel)S.push(`Ekstra phase 2-selektor <code>${esc(name)}-p2-hc</code> for SLA-ping (${esc(tl)} ↔ ${esc(hc)}). Pingen sendes fra tunnel-IP-en, og den dekkes ikke av subnett-selektorene. Motparten må ha en speilvendt selektor.`);
   if(bgp){S.push(`BGP AS ${las} mot nabo ${esc(tr)} (AS ${ras}). Annonserer ${adv.map(n=>'<code>'+n.txt+'</code>').join(', ')}${bgpbh?` (blackhole-ruter med ID ${base+100}–${base+99+adv.length} sørger for at prefiksene finnes i rutetabellen)`:''}.${rid?` Router-ID ${esc(rid)}.`:''}`);W.push('Kjører BGP allerede på enheten, sjekk at <code>set as</code> stemmer med eksisterende AS før du limer inn.')}
   if(nat&&ml&&L[0])S.push(`NAT: ${L[0].txt} presenteres som ${ml.txt} (ippool${inb?' og VIP':''}, begge med <code>arp-reply disable</code>). Motparten må rute ${ml.txt} hit.`);
   if(pol)S.push(`Policy ${base} (ut)${inb?` og ${base+1} (inn)`:''} med logging av all trafikk.`);
@@ -568,9 +572,9 @@ function genVLAN(){
   const ids=new Set,names=new Set,nets=[];
   V.forEach((v,i)=>{const tag=`VLAN ${v.vid||'#'+(i+1)}`;const vid=+v.vid;
     if(!(vid>=1&&vid<=4094))E.push(`${tag}: VLAN-ID må være 1–4094.`);else if(ids.has(vid))E.push(`${tag}: VLAN-ID ${vid} er brukt to ganger.`);ids.add(vid);
-    if(!nameOK(v.name,15))E.push(`${tag}: navnet må være 1–15 tegn uten mellomrom.`);
+    if(!nameOK(v.name,15))E.push(`${tag}: navnet må være 1–15 tegn uten mellomrom.`);else if(names.has(v.name))E.push(`${tag}: navnet ${esc(v.name)} er brukt to ganger.`);names.add(v.name);
     if(/["?]/.test(v.alias))E.push(`${tag}: alias kan ikke inneholde " eller ?.`);
-    if(v.ap&&!v.dhcp)W.push(`${tag}: FortiAP-nett uten DHCP-server. AP-ene får da verken IP-adresse eller option 138 fra FortiGaten.`);else if(names.has(v.name))E.push(`${tag}: navnet ${esc(v.name)} er brukt to ganger.`);names.add(v.name);
+    if(v.ap&&!v.dhcp)W.push(`${tag}: FortiAP-nett uten DHCP-server. AP-ene får da verken IP-adresse eller option 138 fra FortiGaten.`);
     const g=cidr(v.gw);v.g=g;
     if(!g){E.push(`${tag}: gateway må skrives som IP/prefiks, f.eks. 10.10.10.1/24.`);return}
     if(g.p>30)E.push(`${tag}: prefikset /${g.p} er for lite for et klientnett.`);
