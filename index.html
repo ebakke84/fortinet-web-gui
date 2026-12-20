@@ -126,7 +126,7 @@ label.ck input{accent-color:var(--accent);width:15px;height:15px;margin:0}
 <header class="top">
   <div class="brand">
     <h1>FortiOS Config Generator <span class="ver">FortiOS 7.6</span></h1>
-    <p>Lag CLI-konfigurasjon for IPsec, VLAN med DHCP og FortiAP. Alt genereres lokalt i nettleseren, og ingenting sendes noe sted.</p>
+    <p>Lag CLI-konfigurasjon for IPsec, VLAN med DHCP, FortiAP og utgående regler. Alt genereres lokalt i nettleseren, og ingenting sendes noe sted.</p>
   </div>
   <div class="env" aria-label="Utrullingsvalg for alle faner">
     <label class="fld"><span>VDOM (tom = uten multi-VDOM)</span><input type="text" id="g-vdom" placeholder="f.eks. kunde1" autocomplete="off"></label>
@@ -140,6 +140,7 @@ label.ck input{accent-color:var(--accent);width:15px;height:15px;margin:0}
   <button role="tab" id="tab-vpn" data-tab="vpn" aria-selected="true">IPsec site-to-site</button>
   <button role="tab" id="tab-vlan" data-tab="vlan" aria-selected="false">Interface / VLAN / DHCP</button>
   <button role="tab" id="tab-ap" data-tab="ap" aria-selected="false">FortiAP</button>
+  <button role="tab" id="tab-out" data-tab="out" aria-selected="false">Utgående regler</button>
 </nav>
 
 <div class="work">
@@ -336,6 +337,100 @@ label.ck input{accent-color:var(--accent);width:15px;height:15px;margin:0}
 
   <div id="ssid-list" class="form"></div>
   <button type="button" class="btn" id="ssid-add" style="align-self:flex-start">Legg til SSID</button>
+</section>
+
+<!-- ============ UTGÅENDE ============ -->
+<section data-panel="out" class="form" hidden>
+  <div class="sec">
+    <h3>Grunnlag</h3>
+    <div class="grid">
+      <label class="fld"><span>WAN-grensesnitt</span><input type="text" id="o-wan" value="wan1"></label>
+      <label class="fld"><span>Policy-ID-base (bruker base til base+99)</span><input type="number" id="o-idbase" value="500" min="1" max="59900"></label>
+      <label class="fld"><span>Plasser før policy-ID (valgfritt)</span><input type="text" id="o-before" placeholder="f.eks. 1" autocomplete="off"></label>
+    </div>
+    <div class="grid">
+      <label class="fld"><span>Profilnavn (baseline)</span><input type="text" id="o-prof" value="MSP-Baseline"></label>
+      <label class="fld"><span>Objektprefiks</span><input type="text" id="o-pfx" value="OUT"></label>
+    </div>
+    <p class="hint">Rekkefølgen er fast: kjente trusler, DNS/NTP/SMTP fra godkjente kilder, blokk av begrensede tjenester, servere, klienter, gjest, IoT og til slutt avvis med logging.</p>
+  </div>
+
+  <div class="sec">
+    <h3>Nett</h3>
+    <p class="hint">Hvert nett får sin egen regel. Bruk samme grensesnittnavn som i VLAN-fanen.</p>
+    <label class="ck"><input type="checkbox" id="o-cl-on" checked> Klienter (alle porter, app control)</label>
+    <div class="grid" id="o-cl-box"><label class="fld"><span>Grensesnitt</span><input type="text" id="o-cl-if" value="VL10-ANSATTE"></label><label class="fld"><span>Nett (CIDR)</span><input type="text" id="o-cl-net" value="10.10.10.0/24"></label></div>
+    <label class="ck"><input type="checkbox" id="o-sv-on" checked> Servere (strengt)</label>
+    <div class="grid" id="o-sv-box"><label class="fld"><span>Grensesnitt</span><input type="text" id="o-sv-if" value="VL50-SERVER"></label><label class="fld"><span>Nett (CIDR)</span><input type="text" id="o-sv-net" value="10.10.50.0/24"></label></div>
+    <label class="ck"><input type="checkbox" id="o-gu-on" checked> Gjest (bare internett)</label>
+    <div class="grid" id="o-gu-box"><label class="fld"><span>Grensesnitt</span><input type="text" id="o-gu-if" value="VL20-GJEST"></label><label class="fld"><span>Nett (CIDR)</span><input type="text" id="o-gu-net" value="10.10.20.0/24"></label></div>
+    <label class="ck"><input type="checkbox" id="o-io-on"> IoT / kamera (bare egne skytjenester)</label>
+    <div class="grid" id="o-io-box"><label class="fld"><span>Grensesnitt</span><input type="text" id="o-io-if" value="VL40-IOT"></label><label class="fld"><span>Nett (CIDR)</span><input type="text" id="o-io-net" value="10.10.40.0/24"></label></div>
+  </div>
+
+  <div class="sec">
+    <h3>DNS, NTP og e-post</h3>
+    <label class="fld"><span>DNS ut</span><select id="o-dnsmode">
+      <option value="internal" selected>Bare fra interne DNS-servere (AD/DC)</option>
+      <option value="fortigate">FortiGate er resolver for alle nett</option>
+      <option value="public">Bare mot godkjente offentlige resolvere</option>
+      <option value="open">Ikke begrens DNS</option></select></label>
+    <label class="fld" id="o-dnssrv-box"><span>Interne DNS-servere (én per linje)</span><textarea id="o-dnssrv">10.10.50.10
+10.10.50.11</textarea></label>
+    <label class="fld" id="o-dnspub-box" hidden><span>Godkjente resolvere (én per linje)</span><textarea id="o-dnspub">1.1.1.1
+9.9.9.9</textarea></label>
+    <p class="hint" id="o-dns-hint"></p>
+    <div class="grid"><label class="fld"><span>Mailserver som får sende SMTP/25 (tom = ingen)</span><input type="text" id="o-mail" placeholder="f.eks. 10.10.50.25" autocomplete="off"></label></div>
+    <div class="checks">
+      <label class="ck"><input type="checkbox" id="o-dot" checked> Blokker DNS over TLS (853)</label>
+      <label class="ck"><input type="checkbox" id="o-smtp" checked> Blokker SMTP/25 fra alt annet</label>
+      <label class="ck"><input type="checkbox" id="o-ntp"> Blokker NTP ut (klienter må bruke FortiGate eller DC)</label>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h3>Sikkerhetsprofiler</h3>
+    <div class="grid">
+      <label class="fld"><span>App control</span><select id="o-appmode"><option value="monitor" selected>Monitor (bare logg, fase 1)</option><option value="block">Blokker (fase 2)</option></select></label>
+      <label class="fld"><span>SSL-inspeksjon for klienter</span><select id="o-ssl"><option value="certificate-inspection" selected>Sertifikatinspeksjon</option><option value="deep-inspection">Full inspeksjon (krever CA på klientene)</option></select></label>
+    </div>
+    <div class="fld"><span>App-kategorier som logges eller blokkeres</span><div class="chips" id="o-cats">
+      <button type="button" data-v="2" aria-pressed="true">P2P</button><button type="button" data-v="6" aria-pressed="true">Proxy</button><button type="button" data-v="7" aria-pressed="true">Remote.Access</button>
+    </div></div>
+    <div class="checks">
+      <label class="ck"><input type="checkbox" id="o-quic" checked> Blokker QUIC (tvinger TLS som kan inspiseres)</label>
+      <label class="ck"><input type="checkbox" id="o-unk"> Blokker ukjente apper (bare i blokkmodus)</label>
+      <label class="ck"><input type="checkbox" id="o-isdb" checked> Blokker kjente trusler øverst (ISDB)</label>
+      <label class="ck"><input type="checkbox" id="o-deny" checked> Avvis resten med logging nederst</label>
+      <label class="ck"><input type="checkbox" id="o-dnslog"> Logg alle DNS-oppslag</label>
+    </div>
+  </div>
+
+  <div class="sec" id="o-sv-sec">
+    <h3>Servere</h3>
+    <div class="grid">
+      <label class="fld"><span>Oppdateringskilder (FQDN, HTTP/HTTPS)</span><textarea id="o-repos" rows="5">no.archive.ubuntu.com
+archive.ubuntu.com
+security.ubuntu.com
+deb.debian.org
+security.debian.org</textarea></label>
+      <label class="fld"><span>ISDB-tjenester (én per linje)</span><textarea id="o-svisdb" rows="5">Microsoft-Office365
+Microsoft-Azure</textarea></label>
+    </div>
+    <p class="hint">Gyldige ISDB-navn ser du med <code>set internet-service-name ?</code> i en policy.</p>
+  </div>
+
+  <div class="sec" id="o-io-sec" hidden>
+    <h3>IoT / kamera</h3>
+    <label class="fld"><span>Skytjenester (FQDN, HTTPS, én per linje)</span><textarea id="o-iotfqdn">cloud.example-vendor.com</textarea></label>
+  </div>
+
+  <div class="sec">
+    <h3>Kundeunntak</h3>
+    <div class="grid"><label class="fld"><span>Kundenavn (tom = baseline)</span><input type="text" id="o-kunde" placeholder="f.eks. Foodman" autocomplete="off"></label></div>
+    <label class="fld"><span>Tillatte apper (<code>ID;Navn;Hvem/når</code> per linje)</span><textarea id="o-exc" placeholder="12345;AppNavn;Bestilt av Ola 2026-12"></textarea></label>
+    <p class="hint">Med kundenavn lages en egen app-profil <code>KUNDE-navn-Outbound</code> med unntakene øverst. Baseline-profilen røres ikke. App-ID finner du under Security Profiles → Application Signatures.</p>
+  </div>
 </section>
 </div>
 
@@ -800,10 +895,155 @@ function genAP(){
   W.push('Endring av land i <code>wireless-controller setting</code> kan nullstille kanallister i eksisterende profiler. Lim inn i et vedlikeholdsvindu.');
   return {E,W,S,D,U}}
 
+/* ---------- Utgående regler ---------- */
+const ZONES=[['cl','Klienter','KLIENTER'],['sv','Servere','SERVERE'],['gu','Gjest','GJEST'],['io','IoT','IOT']];
+const lines=id=>val(id).split('\n').map(x=>x.trim()).filter(Boolean);
+const fqdnOK=s=>/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(s)&&s.length<=255;
+const DNSCAT=[[26,'block'],[61,'block'],[86,'block'],[88,'monitor'],[90,'monitor'],[91,'block']],WEBCAT=[26,61,86,91];
+const DNS_HINT={internal:'Bare de interne DNS-serverne får slå opp mot internett. Gjest og IoT bruker FortiGate som resolver.',fortigate:'FortiGate blir rekursiv resolver med DNS-filter på alle nettene. Sett DNS til «FortiGate (lokal DNS)» i DHCP.',public:'Alle nett får bruke DNS, men bare mot resolverne i listen, og med DNS-filter på regelen.',open:'DNS ut begrenses ikke. DNS-filteret virker da bare der klientene bruker FortiGate som DNS.'};
+function genOUT(){
+  const E=[],W=[],S=[];
+  const wan=val('o-wan').trim(),base=num('o-idbase'),before=val('o-before').trim(),prof=val('o-prof').trim(),pfx=val('o-pfx').trim(),kunde=val('o-kunde').trim();
+  if(!wan)E.push('Oppgi WAN-grensesnitt.');
+  if(!(base>=1&&base<=59900))E.push('Policy-ID-base må være 1–59900 (regelsettet bruker base til base+99).');
+  if(before&&!/^\d+$/.test(before))E.push('«Plasser før policy-ID» må være et tall.');
+  if(!nameOK(prof,22))E.push('Profilnavnet må være 1–22 tegn uten mellomrom.');
+  if(!nameOK(pfx,12))E.push('Objektprefikset må være 1–12 tegn uten mellomrom.');
+  if(kunde&&!nameOK(kunde,20))E.push('Kundenavnet må være 1–20 tegn uten mellomrom.');
+  const Z=ZONES.filter(([k])=>chk('o-'+k+'-on')).map(([k,l,u])=>({k,l,ifc:val('o-'+k+'-if').trim(),raw:val('o-'+k+'-net').trim(),net:cidr(val('o-'+k+'-net')),addr:`${pfx}-NET-${u}`}));
+  if(!Z.length)E.push('Slå på minst ett nett.');
+  Z.forEach(z=>{if(!z.ifc||/["?\s]/.test(z.ifc))E.push(`${z.l}: oppgi grensesnitt uten mellomrom, " eller ?.`);
+    if(!z.net)E.push(`${z.l}: nettet må skrives som CIDR, f.eks. 10.10.10.0/24.`);else if(z.net.hostBits)W.push(`${z.l}: ${esc(z.raw)} har vertsbiter satt og brukes som ${z.net.txt}.`)});
+  for(let i=0;i<Z.length;i++)for(let j=i+1;j<Z.length;j++)if(Z[i].net&&Z[j].net&&overlap(Z[i].net,Z[j].net))E.push(`${Z[i].l} og ${Z[j].l} har overlappende nett.`);
+  const ZM=Object.fromEntries(Z.map(z=>[z.k,z]));
+  const allIf=[...new Set(Z.map(z=>z.ifc).filter(Boolean))],allAddr=Z.filter(z=>z.net).map(z=>z.addr);
+  const zoneOf=ip=>Z.filter(z=>z.net&&ip>=z.net.net&&ip<=z.net.bc);
+  const srcIfFor=ips=>{const s=[...new Set(ips.flatMap(ip=>zoneOf(ip).map(z=>z.ifc)))];return s.length?s:allIf};
+  const dnsmode=val('o-dnsmode');
+  const ipList=(id,label)=>lines(id).map(t=>{const n=ip2i(t);if(n===null)E.push(`${label}: «${esc(t)}» er ikke en IPv4-adresse.`);return n}).filter(n=>n!==null);
+  const dnsSrv=dnsmode==='internal'?ipList('o-dnssrv','DNS-server'):[],dnsPub=dnsmode==='public'?ipList('o-dnspub','Resolver'):[];
+  if(dnsmode==='internal'&&!dnsSrv.length)E.push('Oppgi minst én intern DNS-server.');
+  if(dnsmode==='public'&&!dnsPub.length)E.push('Oppgi minst én godkjent resolver.');
+  if(dnsSrv.some(ip=>!zoneOf(ip).length))W.push('En eller flere DNS-servere ligger ikke i noen av nettene over. DNS-regelen bruker da alle grensesnittene som kilde.');
+  const mailRaw=val('o-mail').trim(),mail=mailRaw?ip2i(mailRaw):null;
+  if(mailRaw&&mail===null)E.push('Mailserver må være en IPv4-adresse.');
+  if(mail!==null&&!zoneOf(mail).length)W.push('Mailserveren ligger ikke i noen av nettene over. SMTP-regelen bruker da alle grensesnittene som kilde.');
+  const dot=chk('o-dot'),smtp=chk('o-smtp'),ntpb=chk('o-ntp');
+  const appmode=val('o-appmode'),cats=chips('o-cats'),quic=chk('o-quic'),unk=chk('o-unk'),isdb=chk('o-isdb'),deny=chk('o-deny'),dnslog=chk('o-dnslog'),ssl=val('o-ssl');
+  const exc=lines('o-exc').map(l=>{const [id,nm,cm]=l.split(';').map(x=>(x||'').trim());
+    if(!/^\d{1,6}$/.test(id||''))E.push(`Unntak «${esc(l)}»: første felt må være applikasjons-ID (tall).`);
+    if(/["?]/.test((nm||'')+(cm||'')))E.push(`Unntak «${esc(l)}»: navn og kommentar kan ikke inneholde " eller ?.`);
+    return{id,nm,cm}});
+  if(exc.length&&!kunde)W.push('Unntak uten kundenavn legges i baseline-profilen og gjelder alle som bruker den. Fyll inn kundenavn for å få en egen kundeprofil.');
+  const appName=kunde?`KUNDE-${kunde}-Outbound`:`${prof}-Outbound`,ipsN=`${prof}-IPS`,dnsN=`${prof}-DNS`,webN=`${prof}-Web`;
+  if(appName.length>35)E.push('Navnet på app-profilen blir for langt (maks 35 tegn). Bruk kortere kunde- eller profilnavn.');
+  const fq=(id,label)=>lines(id).filter(t=>{if(!fqdnOK(t)){E.push(`${label}: «${esc(t)}» er ikke et gyldig FQDN (jokertegn støttes ikke her).`);return false}if((pfx+'-'+t).length>79){E.push(`${label}: ${esc(t)} blir for langt som objektnavn.`);return false}return true});
+  const repos=ZM.sv?fq('o-repos','Oppdateringskilde'):[],svIsdb=ZM.sv?lines('o-svisdb'):[],iot=ZM.io?fq('o-iotfqdn','IoT-sky'):[];
+  svIsdb.forEach(n=>{if(!/^[A-Za-z0-9&._-]+$/.test(n))E.push(`ISDB-navnet «${esc(n)}» har ugyldige tegn.`)});
+  if(ZM.sv&&!repos.length&&!svIsdb.length)W.push('Servernettet har verken oppdateringskilder eller ISDB-tjenester, så serverne kommer ikke ut på internett.');
+  if(ZM.io&&!iot.length)W.push('IoT-nettet har ingen skytjenester, så IoT-enhetene kommer ikke ut.');
+  const R=[];if(dnsmode!=='open')R.push('DNS');if(dot)R.push(pfx+'-DoT');if(smtp)R.push('SMTP');if(ntpb)R.push('NTP');
+  const svcGrp=`${pfx}-SVC-BEGRENSET`;
+  const dnsIfs=dnsmode==='fortigate'?allIf:dnsmode==='internal'?[ZM.gu,ZM.io].filter(Boolean).map(z=>z.ifc).filter(Boolean):[];
+  const L={dns:`${pfx}-GRP-DNS`,res:`${pfx}-GRP-RESOLVERE`,mail:`${pfx}-MAIL`,repo:`${pfx}-GRP-REPO`,iot:`${pfx}-GRP-IOT-SKY`};
+  const dnsHosts=dnsSrv.map((_,i)=>`${pfx}-DNS-${i+1}`),resHosts=dnsPub.map((_,i)=>`${pfx}-RESOLVER-${i+1}`),repoN=repos.map(f=>`${pfx}-${f}`),iotN=iot.map(f=>`${pfx}-${f}`);
+  const grps=[[L.dns,dnsHosts],[L.res,resHosts],[L.repo,repoN],[L.iot,iotN]].filter(g=>g[1].length);
+  const addrs=[...allAddr,...dnsHosts,...resHosts,...(mail!==null?[L.mail]:[]),...repoN,...iotN];
+
+  const PL=[],pol=(id,o)=>PL.push({id,...o});
+  if(isdb)pol(base,{name:'Blokk-trusler-ut',src:allIf,isdb:['Malicious-Malicious.Server','Botnet-C&C.Server','Phishing-Phishing.Server','Tor-Exit.Node','Tor-Relay.Node','Proxy-Proxy.Server'],deny:1,cm:'Kjente ondsinnede destinasjoner (ISDB)'});
+  if(dnsmode==='internal'&&dnsSrv.length)pol(base+1,{name:'DNS-NTP-fra-resolvere',src:srcIfFor(dnsSrv),srcaddr:[L.dns],dst:['all'],svc:['DNS','NTP'],u:{},cm:'Bare interne DNS-servere slår opp eksternt'});
+  if(dnsmode==='public'&&dnsPub.length)pol(base+1,{name:'DNS-til-resolvere',src:allIf,srcaddr:allAddr,dst:[L.res],svc:['DNS'],u:{dns:1},cm:'DNS bare mot godkjente resolvere, med DNS-filter'});
+  if(mail!==null)pol(base+2,{name:'SMTP-fra-mailserver',src:srcIfFor([mail]),srcaddr:[L.mail],dst:['all'],svc:['SMTP'],u:{},cm:'Bare mailserveren sender direkte SMTP'});
+  if(R.length)pol(base+3,{name:'Blokk-begrensede-tjenester',src:allIf,dst:['all'],svc:[svcGrp],deny:1,cm:'Direkte DNS/DoT/SMTP/NTP fra alle andre'});
+  if(ZM.sv&&repos.length)pol(base+10,{name:'Servere-oppdateringer',src:[ZM.sv.ifc],srcaddr:[ZM.sv.addr],dst:[L.repo],svc:['HTTP','HTTPS'],u:{},cm:'Servere: bare oppdateringskilder'});
+  if(ZM.sv&&svIsdb.length)pol(base+11,{name:'Servere-skytjenester',src:[ZM.sv.ifc],srcaddr:[ZM.sv.addr],isdb:svIsdb,u:{},cm:'Servere: tjenester fra ISDB'});
+  if(ZM.cl)pol(base+20,{name:'Klienter-ut',src:[ZM.cl.ifc],srcaddr:[ZM.cl.addr],dst:['all'],svc:['ALL'],u:{app:1,dns:1,web:1,ssl},cm:'Klienter: alle porter, app control gjør jobben'});
+  if(ZM.gu)pol(base+21,{name:'Gjest-internett',src:[ZM.gu.ifc],srcaddr:[ZM.gu.addr],dst:['all'],svc:['ALL'],u:{app:1,dns:1,web:1},log:'utm',cm:'Gjest: bare internett'});
+  if(ZM.io&&iot.length)pol(base+22,{name:'IoT-skytjenester',src:[ZM.io.ifc],srcaddr:[ZM.io.addr],dst:[L.iot],svc:['HTTPS'],u:{},cm:'IoT: bare egne skytjenester'});
+  if(deny)pol(base+99,{name:'Avvis-resten-ut',src:allIf,dst:['all'],svc:['ALL'],deny:1,cm:'Fanger og logger alt som ikke matcher over'});
+
+  let appCm=kunde?`Kundeprofil ${kunde}, basert på ${prof}`:'Baseline app control utgående';
+  if(exc.length)appCm+='. Unntak: '+exc.map(x=>(x.nm||x.id)+(x.cm?` (${x.cm})`:'')).join(', ');appCm=appCm.slice(0,255);
+  const utm=(c,o)=>{c.set('utm-status','enable');c.set('inspection-mode','flow');c.set('ssl-ssh-profile',qq(o.ssl||'certificate-inspection'));
+    if(o.app)c.set('application-list',qq(appName));c.set('ips-sensor',qq(ipsN));if(o.dns)c.set('dnsfilter-profile',qq(dnsN));if(o.web)c.set('webfilter-profile',qq(webN))};
+
+  const P=pre('utgaende');const D=[...P.segs],U=[];S.push(...P.S);
+  D.push({ctx:'vdom',fn:c=>{
+    c.cfg('firewall address',()=>{
+      Z.forEach(z=>z.net&&c.edit(z.addr,()=>{c.set('subnet',`${z.net.netS} ${z.net.maskS}`);c.set('comment',qq(z.l+' (utgående)'))}));
+      dnsSrv.forEach((n,i)=>c.edit(dnsHosts[i],()=>c.set('subnet',`${i2ip(n)} 255.255.255.255`)));
+      dnsPub.forEach((n,i)=>c.edit(resHosts[i],()=>c.set('subnet',`${i2ip(n)} 255.255.255.255`)));
+      if(mail!==null)c.edit(L.mail,()=>c.set('subnet',`${i2ip(mail)} 255.255.255.255`));
+      [...repos,...iot].forEach(f=>c.edit(`${pfx}-${f}`,()=>{c.set('type','fqdn');c.set('fqdn',qq(f))}))});
+    if(grps.length)c.cfg('firewall addrgrp',()=>grps.forEach(([n,m])=>c.edit(n,()=>c.set('member',m.map(qq).join(' ')))));
+    if(dot)c.cfg('firewall service custom',()=>c.edit(pfx+'-DoT',()=>{c.set('comment','"DNS over TLS"');c.set('tcp-portrange',853);c.set('udp-portrange',853)}));
+    if(R.length)c.cfg('firewall service group',()=>c.edit(svcGrp,()=>{c.set('comment','"Blokkeres ut, unntatt fra godkjente kilder"');c.set('member',R.map(qq).join(' '))}));
+    const act=appmode==='block'?'block':'pass';
+    c.cfg('application list',()=>c.edit(appName,()=>{c.set('comment',qq(appCm));
+      c.set('other-application-action','pass');c.set('other-application-log','enable');
+      c.set('unknown-application-action',unk&&appmode==='block'?'block':'pass');c.set('unknown-application-log','enable');
+      c.cfg('entries',()=>{let n=0;
+        exc.forEach(x=>{if(/^\d+$/.test(x.id||''))c.edit(++n,()=>{c.set('application',x.id);c.set('action','pass');c.set('log','enable')})});
+        if(cats.length)c.edit(++n,()=>{c.set('category',cats.join(' '));c.set('action',act);c.set('log','enable')});
+        if(quic)c.edit(++n,()=>{c.set('application',40169);c.set('action','block');c.set('log','enable')})})}));
+    c.cfg('ips sensor',()=>c.edit(ipsN,()=>{c.set('comment','"Baseline IPS utgående"');c.set('block-malicious-url','enable');c.set('scan-botnet-connections','block');
+      c.cfg('entries',()=>c.edit(1,()=>{c.set('severity','medium high critical');c.set('status','enable');c.set('action','default');c.set('log','enable')}))}));
+    c.cfg('dnsfilter profile',()=>c.edit(dnsN,()=>{c.set('comment','"Baseline DNS-filter"');c.set('block-botnet','enable');c.set('log-all-domain',dnslog?'enable':'disable');
+      c.cfg('ftgd-dns',()=>c.cfg('filters',()=>DNSCAT.forEach((d,i)=>c.edit(i+1,()=>{c.set('category',d[0]);c.set('action',d[1]);c.set('log','enable')}))))}));
+    c.cfg('webfilter profile',()=>c.edit(webN,()=>{c.set('comment','"Baseline webfilter"');
+      c.cfg('ftgd-wf',()=>c.cfg('filters',()=>WEBCAT.forEach((d,i)=>c.edit(i+1,()=>{c.set('category',d);c.set('action','block');c.set('log','enable')}))))}));
+    if(dnsIfs.length)c.cfg('system dns-server',()=>dnsIfs.forEach(i=>c.edit(i,()=>{c.set('mode','recursive');c.set('dnsfilter-profile',qq(dnsN))})));
+    if(PL.length)c.cfg('firewall policy',()=>PL.forEach(p=>c.edit(p.id,()=>{
+      c.set('name',qq(p.name));c.set('srcintf',p.src.map(qq).join(' '));c.set('dstintf',qq(wan));
+      c.set('srcaddr',(p.srcaddr||['all']).map(qq).join(' '));
+      if(p.isdb){c.set('internet-service','enable');c.set('internet-service-name',p.isdb.map(qq).join(' '))}
+      else{c.set('dstaddr',p.dst.map(qq).join(' '));c.set('service',p.svc.map(qq).join(' '))}
+      c.set('action',p.deny?'deny':'accept');c.set('schedule','"always"');
+      if(!p.deny){c.set('nat','enable');if(p.u)utm(c,p.u)}
+      c.set('logtraffic',p.log||'all');c.set('comments',qq(p.cm))})));
+    if(before&&PL.length)c.cfg('firewall policy',()=>PL.forEach(p=>c.line(`move ${p.id} before ${before}`)));
+  }});
+
+  U.push({ctx:'vdom',fn:c=>{
+    if(PL.length)c.cfg('firewall policy',()=>[...PL].reverse().forEach(p=>c.line('delete '+p.id)));
+    if(dnsIfs.length)c.cfg('system dns-server',()=>dnsIfs.forEach(i=>c.line('delete '+qq(i))));
+    c.cfg('webfilter profile',()=>c.line('delete '+qq(webN)));
+    c.cfg('dnsfilter profile',()=>c.line('delete '+qq(dnsN)));
+    c.cfg('ips sensor',()=>c.line('delete '+qq(ipsN)));
+    c.cfg('application list',()=>c.line('delete '+qq(appName)));
+    if(R.length)c.cfg('firewall service group',()=>c.line('delete '+qq(svcGrp)));
+    if(dot)c.cfg('firewall service custom',()=>c.line('delete '+qq(pfx+'-DoT')));
+    if(grps.length)c.cfg('firewall addrgrp',()=>grps.forEach(([n])=>c.line('delete '+qq(n))));
+    if(addrs.length)c.cfg('firewall address',()=>addrs.forEach(n=>c.line('delete '+qq(n))));
+  }});
+
+  if(PL.length)S.push('Rekkefølge: '+PL.map(p=>`<code>${p.id}</code> ${esc(p.name)}`).join(' → ')+'.');
+  S.push(before?`Reglene flyttes til rett før policy ${esc(before)}, i samme rekkefølge.`:'Nye regler havner nederst i policylisten, under eventuelle eksisterende regler.');
+  S.push(`App control <code>${esc(appName)}</code> står i ${appmode==='block'?'<b>blokkmodus</b>':'<b>monitormodus</b>: valgte kategorier logges, men slippes gjennom'}.${quic?' QUIC blokkeres alltid, så nettlesere faller tilbake til TLS over TCP som kan inspiseres.':''}`);
+  if(exc.length)S.push('Unntak øverst i app-profilen: '+exc.map(x=>`${esc(x.nm||'app')} (ID ${esc(x.id)})${x.cm?', '+esc(x.cm):''}`).join('; ')+'.');
+  S.push({internal:`Bare ${dnsSrv.map(i2ip).join(', ')} får slå opp DNS og synke NTP mot internett. Klientene må bruke disse som DNS.${dnsIfs.length?` ${dnsIfs.map(i=>'<code>'+esc(i)+'</code>').join(', ')} bruker FortiGate som rekursiv resolver med DNS-filter, siden de ikke skal nå de interne serverne. Sett DNS til «FortiGate (lokal DNS)» i DHCP der.`:''}`,
+    fortigate:`FortiGate er rekursiv resolver med DNS-filter på ${dnsIfs.map(i=>'<code>'+esc(i)+'</code>').join(', ')}. Sett DNS til «FortiGate (lokal DNS)» i DHCP for disse nettene.`,
+    public:`DNS tillates bare mot ${dnsPub.map(i2ip).join(', ')}, med DNS-filter på regelen.`,open:'DNS ut er ikke begrenset.'}[dnsmode]);
+  if(R.length)S.push(`${R.map(esc).join(', ')} blokkeres ut for alle andre kilder (gruppe <code>${esc(svcGrp)}</code>).`);
+  if(mail!==null)S.push(`Bare ${i2ip(mail)} får sende SMTP/25 ut. Klienter kan fortsatt bruke 587/465 mot Microsoft 365 og lignende.`);
+  if(ZM.sv)S.push(`Servere kommer bare ut mot ${repos.length?repos.length+' oppdateringskilde(r)':''}${repos.length&&svIsdb.length?' og ':''}${svIsdb.length?svIsdb.map(esc).join(', '):''}. Trenger en server mer, legg til en egen regel med kommentar om hvem som ba om det.`);
+  if(ZM.cl)S.push(`Klienter får alle porter med app control, IPS, DNS-filter og webfilter, og ${ssl==='deep-inspection'?'full SSL-inspeksjon':'sertifikatinspeksjon'}.`);
+  S.push(`Profilene <code>${esc(ipsN)}</code>, <code>${esc(dnsN)}</code> og <code>${esc(webN)}</code> blokkerer ondsinnede nettsteder, phishing, spam-URL-er og nylig registrerte domener, og logger dynamisk DNS og nylig observerte domener.`);
+  S.push('ISDB-navn og kategori-ID-er kan variere litt mellom FortiOS-versjoner. Sjekk med <code>set internet-service-name ?</code> og <code>set category ?</code> før utrulling.');
+  S.push('Ikke bruk «Internett via WAN» i VLAN-fanen for de samme nettene. Da får du i tillegg en bred NAT-regel uten sikkerhetsprofiler.');
+  S.push('Angre-fanen sletter regler, profiler og objekter i omvendt rekkefølge. Profiler som fortsatt brukes av andre regler blir stående.'+(dnsIfs.length?' DNS-server-oppsettet på grensesnittene slettes også, også om det fantes fra før.':''));
+  if(appmode==='block')W.push('Blokkmodus fra dag én gir ofte supportsaker. Kjør monitor en uke eller to og se i FortiView hva kunden faktisk bruker.');
+  if(ssl==='deep-inspection')W.push('Full SSL-inspeksjon krever at FortiGate-CA-en er rullet ut på klientene, ellers får brukerne sertifikatfeil.');
+  if(unk&&appmode!=='block')W.push('«Blokker ukjente apper» gjelder bare i blokkmodus.');
+  if(!before&&PL.length)W.push('Uten «Plasser før policy-ID» havner reglene nederst. Finnes det en bred allow-regel fra før, treffer trafikken den først.');
+  if(ntpb&&dnsmode!=='internal')W.push('NTP blokkeres for alle. Slå på NTP-server på FortiGaten og del den ut i DHCP.');
+  return {E,W,S,D,U}}
+
 /* ---------- UI ---------- */
 let tab='vpn',view='deploy',last=null;
-const GEN={vpn:genVPN,vlan:genVLAN,ap:genAP};
-function hl(t){let n=0;return t.split('\n').map(l=>{let e=esc(l).replace(/^(\s*)(config|edit|next|end|set|unset|append|unselect|delete|execute)\b/,'$1<span class="k">$2</span>').replace(/&quot;(?:[^&]|&(?!quot;))*?&quot;/g,m=>`<span class="s">${m}</span>`);return `<span class="l">${e||' '}</span>`}).join('')}
+const GEN={vpn:genVPN,vlan:genVLAN,ap:genAP,out:genOUT};
+function hl(t){let n=0;return t.split('\n').map(l=>{let e=esc(l).replace(/^(\s*)(config|edit|next|end|set|unset|append|unselect|delete|execute|move)\b/,'$1<span class="k">$2</span>').replace(/&quot;(?:[^&]|&(?!quot;))*?&quot;/g,m=>`<span class="s">${m}</span>`);return `<span class="l">${e||' '}</span>`}).join('')}
 function update(){
   syncVisibility();
   let r;try{r=GEN[tab]()}catch(err){r={E:['Intern feil: '+esc(err.message)],W:[],S:[],D:[],U:[]}}
@@ -819,7 +1059,9 @@ function update(){
 function syncVisibility(){
   $('g-revert-box').hidden=!chk('g-revert');
   $('v-tun-box').hidden=!(chk('v-bgp')||chk('v-sdwan'));$('v-sdwan-box').hidden=!chk('v-sdwan');$('v-bgp-box').hidden=!chk('v-bgp');$('v-nat-box').hidden=!chk('v-nat');
-  $('a-prefix-box').hidden=chk('a-def');$('a-def-hint').hidden=!chk('a-def');
+  $('a-prefix-box').hidden=chk('a-def');
+  ZONES.forEach(([k])=>{$('o-'+k+'-box').hidden=!chk('o-'+k+'-on')});$('o-sv-sec').hidden=!chk('o-sv-on');$('o-io-sec').hidden=!chk('o-io-on');
+  {const dm=val('o-dnsmode');$('o-dnssrv-box').hidden=dm!=='internal';$('o-dnspub-box').hidden=dm!=='public';$('o-dns-hint').textContent=DNS_HINT[dm]}$('a-def-hint').hidden=!chk('a-def');
   document.querySelectorAll('.card-vlan').forEach(syncVlan);document.querySelectorAll('.card-ssid').forEach(syncSsid);}
 function setTab(t){if(!GEN[t])t='vpn';tab=t;document.querySelectorAll('nav.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
   document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==t);update()}
