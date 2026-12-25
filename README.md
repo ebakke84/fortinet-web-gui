@@ -57,6 +57,10 @@ python3 -m http.server 8000
 
 Slå på GitHub Pages under **Settings → Pages → Deploy from a branch → `main` / root**. Siden blir da tilgjengelig på <https://ebakke84.github.io/fortinet-web-gui/>.
 
+### Kjør på egen server
+
+Se [deploy/README.md](deploy/README.md) for oppsett med nginx bak Cloudflare (Full (strict)), ekte klient-IP og brannmur låst til Cloudflare. Ferdige nginx-filer ligger i [`deploy/nginx/`](deploy/nginx/).
+
 ## Forbehold
 
 Kontroller alltid generert config i et testmiljø før produksjon. Enkelte kommandoer bør sjekkes mot FortiOS-versjonen din, særlig `set type 221K`, som krever en nyere 7.6-patch.
