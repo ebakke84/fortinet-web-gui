@@ -39,6 +39,8 @@ Gir kommandoen ingen treff, kopierer du filen:
 sudo cp /var/www/fortinet-web-gui/deploy/nginx/cloudflare-realip.conf /etc/nginx/conf.d/
 ```
 
+Webroten er selve git-klonen, så eksempelfilen serverer bare `/` (som gir `index.html`). Alt annet i repoet gir 404, også `.git`, `README.md`, `deploy/` og filer som kommer til senere. nginx-filen ligger i `/etc/nginx/`, utenfor repoet, så `git pull` endrer den aldri.
+
 Test og last inn:
 
 ```bash
@@ -50,9 +52,10 @@ sudo nginx -t && sudo systemctl reload nginx
 ```bash
 curl -kI --resolve config.example.com:443:127.0.0.1 https://config.example.com
 curl -kI --resolve config.example.com:443:127.0.0.1 https://config.example.com/.git/config
+curl -kI --resolve config.example.com:443:127.0.0.1 https://config.example.com/deploy/README.md
 ```
 
-Den første skal svare `200`, og den andre `404`. Kjør testene på serveren, ikke på PC-en.
+Den første skal svare `200`, og de to andre `404`. Kjør testene på serveren, ikke på PC-en.
 
 ## 5. Cloudflare
 
